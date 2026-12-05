@@ -512,7 +512,7 @@ public abstract class CustomEntityJSBuilder extends BuilderBase<EntityType<?>> {
             Sets the render type for the entity.
             
             @param type The render type to be set. Acceptable values are:
-                         - "solid
+                         - "solid"
                          - "cutout"
                          - "translucent"
                          - RenderType.SOLID

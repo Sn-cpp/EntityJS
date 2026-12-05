@@ -19,6 +19,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import software.bernie.geckolib.animatable.GeoItem;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
@@ -34,6 +35,7 @@ import software.bernie.geckolib.renderer.layer.ItemArmorGeoLayer;
 import software.bernie.geckolib.util.RenderUtil;
 
 import javax.annotation.Nullable;
+import java.util.Locale;
 
 /**
  * The default implementation of GeckoLib's {@link GeoEntityRenderer} which delegates to the entity
@@ -158,16 +160,74 @@ public class KubeJSEntityRenderer<T extends LivingEntity & IAnimatableJS> extend
                     (bone, entity) -> null
             ) {
                 @Override
+                protected ItemDisplayContext getTransformTypeForStack(GeoBone bone, ItemStack stack, T animatable) {
+                    Object rawTransformType = builder.itemModelJSBuilder.transformType;
+
+                    if (rawTransformType instanceof String transformType) {
+                        return switch (transformType.toLowerCase(Locale.ROOT)) {
+                            case "none" -> ItemDisplayContext.NONE;
+                            case "third_person_right_hand" -> ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                            case "third_person_left_hand" -> ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
+                            case "first_person_right_hand" -> ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
+                            case "first_person_left_hand" -> ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+                            case "head" -> ItemDisplayContext.HEAD;
+                            case "gui" -> ItemDisplayContext.GUI;
+                            case "ground" -> ItemDisplayContext.GROUND;
+                            case "fixed" -> ItemDisplayContext.FIXED;
+                            default -> {
+                                EntityJSHelperClass.logErrorMessageOnce(
+                                        "[EntityJS]: Unknown transformType '" + transformType + "' on " + entityName()
+                                                + ". Falling back to THIRD_PERSON_RIGHT_HAND.");
+                                yield ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                            }
+                        };
+                    } else if (rawTransformType != null) {
+                        EntityJSHelperClass.logErrorMessageOnce(
+                                "[EntityJS]: transformType on " + entityName()
+                                        + " must be a string; got " + rawTransformType.getClass().getSimpleName()
+                                        + ". Falling back to THIRD_PERSON_RIGHT_HAND.");
+                        return ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                    }
+
+                    if (builder.itemModelJSBuilder.renderItem != null) {
+                        return ItemDisplayContext.NONE;
+                    }
+
+                    return ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+                }
+
+                @Override
                 protected void renderStackForBone(PoseStack poseStack, GeoBone bone, ItemStack stack, T animatable,
                                                   MultiBufferSource bufferSource, float partialTick,
                                                   int packedLight, int packedOverlay) {
-                    if (builder.itemModelJSBuilder.renderItem != null) {
-                        final ContextUtils.ItemBoneRenderContext<T> context =
-                                new ContextUtils.ItemBoneRenderContext<>(this, poseStack, bone, stack, animatable, bufferSource, partialTick, packedLight, packedOverlay);
-                        EntityJSHelperClass.consumerCallback(builder.itemModelJSBuilder.renderItem, context,
-                                "[EntityJS]: Error in " + entityName() + " builder for field: renderItem.");
+
+                    if (builder.itemModelJSBuilder.overrideRenderItem != null) {
+                        EntityJSHelperClass.logErrorMessageOnce("[EntityJS]: setOverrideRenderItem() was called on"
+                                + entityName() + " outside the renderItem() callback and has been ignored.");
                     }
-                    super.renderStackForBone(poseStack, bone, stack, animatable, bufferSource, partialTick, packedLight, packedOverlay);
+
+                    Object savedTransformType = builder.itemModelJSBuilder.transformType;
+                    builder.itemModelJSBuilder.overrideRenderItem = null;
+
+                    try {
+                        if (builder.itemModelJSBuilder.renderItem != null) {
+                            final ContextUtils.ItemBoneRenderContext<T> context =
+                                    new ContextUtils.ItemBoneRenderContext<>(this, poseStack, bone, stack, animatable, bufferSource, partialTick, packedLight, packedOverlay);
+
+                            builder.itemModelJSBuilder.isInRenderCallback = true;
+                            EntityJSHelperClass.consumerCallback(builder.itemModelJSBuilder.renderItem, context,
+                                    "[EntityJS]: Error in " + entityName() + " builder for field: renderItem.");
+
+                            builder.itemModelJSBuilder.isInRenderCallback = false;
+                        }
+                        ItemStack toRenderStack = (builder.itemModelJSBuilder.overrideRenderItem != null) ?
+                                builder.itemModelJSBuilder.overrideRenderItem : stack;
+
+                        super.renderStackForBone(poseStack, bone, toRenderStack, animatable, bufferSource, partialTick, packedLight, packedOverlay);
+                    } finally {
+                        builder.itemModelJSBuilder.transformType = savedTransformType;
+                        builder.itemModelJSBuilder.overrideRenderItem = null;
+                    }
                 }
             });
         }
