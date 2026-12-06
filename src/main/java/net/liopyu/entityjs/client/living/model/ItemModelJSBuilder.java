@@ -62,7 +62,7 @@ public class ItemModelJSBuilder<T extends LivingEntity & IAnimatableJS> {
     @Info(value= """
             Override the ItemStack that will be rendered by this layer for the current bone render pass.
             
-            Must be used inside renderItem() only. Otherwise, it will be rejected.
+            Can be used inside renderItem() only. Otherwise, it will be rejected.
             """)
     public ItemModelJSBuilder<T> setOverrideRenderItem(ItemStack overrideStack) {
         if (this.isInRenderCallback) {
